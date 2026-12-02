@@ -1,0 +1,53 @@
+##### versions
+client=27.3.1 server=29.10.1 api=1.57 os=linux/amd64
+docker.io/library/alpine:3.21
+##### 1. direct socket, stdin closed, 3 s of silence
+$ echo 'echo start; sleep 3; echo done; exit 0' | docker -H unix:///var/run/docker.sock run -i --name repro1 alpine:3.21 sh
+  attached output> start
+  client returned after 3.6 s
+  container state : exited exit=0
+  docker logs     : start|done|
+##### 2. socat relay (ignoreeof), same test
+$ echo 'echo start; sleep 3; echo done; exit 0' | docker -H unix:///run/docker-relay.sock run -i --name repro2 alpine:3.21 sh
+  attached output> start
+  attached output> done
+  client returned after 3.5 s
+  container state : exited exit=0
+  docker logs     : start|done|
+##### 3. direct socket, stdin kept open 5 s, same script
+$ (echo 'echo start; sleep 3; echo done; exit 0'; sleep 5) | docker -H unix:///var/run/docker.sock run -i --name repro3 alpine:3.21 sh
+  attached output> start
+  attached output> done
+  client returned after 5.0 s
+  container state : exited exit=0
+  docker logs     : start|done|
+##### 4. direct socket, stdin closed, output every 0.2 s
+$ echo 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do echo tick $i; sleep 0.2; done; echo done; exit 0' | docker -H unix:///var/run/docker.sock run -i --name repro4 alpine:3.21 sh
+  attached output> tick 1
+  attached output> tick 2
+  attached output> tick 3
+  attached output> tick 4
+  attached output> tick 5
+  attached output> tick 6
+  attached output> tick 7
+  attached output> tick 8
+  attached output> tick 9
+  attached output> tick 10
+  attached output> tick 11
+  attached output> tick 12
+  attached output> tick 13
+  attached output> tick 14
+  attached output> tick 15
+  attached output> done
+  client returned after 3.5 s
+  container state : exited exit=0
+  docker logs     : tick 1|tick 2|tick 3|tick 4|tick 5|tick 6|tick 7|tick 8|tick 9|tick 10|tick 11|tick 12|tick 13|tick 14|tick 15|done|
+##### 5. direct socket, stdin closed, growing silences
+$ echo 'echo t0; sleep 0.2; echo after-0.2s; sleep 0.4; echo after-0.4s; sleep 0.6; echo after-0.6s; sleep 1; echo after-1s; sleep 2; echo after-2s; exit 0' | docker -H unix:///var/run/docker.sock run -i --name repro5 alpine:3.21 sh
+  attached output> t0
+  attached output> after-0.2s
+  attached output> after-0.4s
+  client returned after 4.7 s
+  container state : exited exit=0
+  docker logs     : t0|after-0.2s|after-0.4s|after-0.6s|after-1s|after-2s|
+##### end of reproduction
